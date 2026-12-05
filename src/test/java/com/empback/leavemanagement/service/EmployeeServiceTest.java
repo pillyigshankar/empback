@@ -45,6 +45,7 @@ class EmployeeServiceTest {
         employee.setLeavesRemaining(8.0);
         employee.setTotalLeavesQuota(24.0);
         when(users.findByEmployeeId("emp-12")).thenReturn(Optional.of(employee));
+        when(users.findByEmployeeIdForUpdate("emp-12")).thenReturn(Optional.of(employee));
     }
 
     @Test
@@ -76,6 +77,16 @@ class EmployeeServiceTest {
     void rejectsRequestBeyondRemainingBalance() {
         LeaveSubmissionRequest request = new LeaveSubmissionRequest(LocalDate.of(2026, 12, 8),
                 LocalDate.of(2026, 12, 9), 9.0, RequestType.LEAVE, "Family event");
+
+        ApiException exception = assertThrows(ApiException.class, () -> service.submit("emp-12", request));
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatus());
+    }
+
+    @Test
+    void rejectsDurationLongerThanTheInclusiveDateRange() {
+        LeaveSubmissionRequest request = new LeaveSubmissionRequest(LocalDate.of(2026, 12, 8),
+                LocalDate.of(2026, 12, 8), 1.5, RequestType.LEAVE, "Family event");
 
         ApiException exception = assertThrows(ApiException.class, () -> service.submit("emp-12", request));
 

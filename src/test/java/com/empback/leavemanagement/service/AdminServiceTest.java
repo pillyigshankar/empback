@@ -82,4 +82,35 @@ class AdminServiceTest {
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatus());
     }
+
+    @Test
+    void decimalDeductionsDoNotRejectAValidSubsequentApproval() {
+        employee.setLeavesRemaining(0.3);
+        LeaveRequest first = request(41L, 0.1);
+        LeaveRequest second = request(42L, 0.2);
+        when(leaves.findByIdForUpdate(41L)).thenReturn(Optional.of(first));
+        when(leaves.findByIdForUpdate(42L)).thenReturn(Optional.of(second));
+        when(users.findByIdForUpdate(7L)).thenReturn(Optional.of(employee));
+        when(users.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(leaves.save(any(LeaveRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.decide(41L, "admin-1", new LeaveDecisionRequest(LeaveStatus.APPROVED, null));
+        var response = service.decide(42L, "admin-1", new LeaveDecisionRequest(LeaveStatus.APPROVED, null));
+
+        assertEquals(0.0, employee.getLeavesRemaining());
+        assertEquals(LeaveStatus.APPROVED, response.status());
+    }
+
+    private LeaveRequest request(long id, double duration) {
+        LeaveRequest request = new LeaveRequest();
+        ReflectionTestUtils.setField(request, "id", id);
+        request.setUser(employee);
+        request.setStartDate(LocalDate.of(2026, 12, 8));
+        request.setEndDate(LocalDate.of(2026, 12, 8));
+        request.setDurationDays(duration);
+        request.setRequestType(RequestType.PERMISSION);
+        request.setReason("Appointment");
+        request.setStatus(LeaveStatus.PENDING);
+        return request;
+    }
 }

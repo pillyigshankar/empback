@@ -13,6 +13,7 @@ import com.empback.leavemanagement.entity.User;
 import com.empback.leavemanagement.exception.ApiException;
 import com.empback.leavemanagement.repository.LeaveRequestRepository;
 import com.empback.leavemanagement.repository.UserRepository;
+import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -113,10 +114,12 @@ public class AdminService {
         if (decision.status() == LeaveStatus.APPROVED) {
             User employee = users.findByIdForUpdate(leave.getUser().getId())
                     .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Employee not found"));
-            if (employee.getLeavesRemaining() < leave.getDurationDays()) {
+            BigDecimal remaining = BigDecimal.valueOf(employee.getLeavesRemaining());
+            BigDecimal duration = BigDecimal.valueOf(leave.getDurationDays());
+            if (remaining.compareTo(duration) < 0) {
                 throw new ApiException(HttpStatus.CONFLICT, "Employee has insufficient remaining leave balance");
             }
-            employee.setLeavesRemaining(employee.getLeavesRemaining() - leave.getDurationDays());
+            employee.setLeavesRemaining(remaining.subtract(duration).doubleValue());
             users.save(employee);
         }
         leave.setStatus(decision.status());

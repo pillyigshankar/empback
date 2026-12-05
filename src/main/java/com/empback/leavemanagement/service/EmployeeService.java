@@ -14,6 +14,7 @@ import com.empback.leavemanagement.entity.User;
 import com.empback.leavemanagement.exception.ApiException;
 import com.empback.leavemanagement.repository.LeaveRequestRepository;
 import com.empback.leavemanagement.repository.UserRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
@@ -81,11 +82,16 @@ public class EmployeeService {
 
     @Transactional
     public LeaveResponse submit(String employeeId, LeaveSubmissionRequest request) {
-        User user = findActiveEmployee(employeeId);
+        User user = findActiveEmployeeForUpdate(employeeId);
         if (request.endDate().isBefore(request.startDate())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "endDate must be on or after startDate");
         }
-        if (request.durationDays() > user.getLeavesRemaining()) {
+        long dateRangeDays = ChronoUnit.DAYS.between(request.startDate(), request.endDate()) + 1;
+        if (request.durationDays() > dateRangeDays) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "durationDays cannot exceed the inclusive date range");
+        }
+        if (BigDecimal.valueOf(request.durationDays())
+                .compareTo(BigDecimal.valueOf(user.getLeavesRemaining())) > 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "durationDays exceeds the remaining leave balance");
         }
         if (leaves.existsOverlappingRequest(user.getId(), request.startDate(), request.endDate(),
@@ -112,6 +118,16 @@ public class EmployeeService {
     private User findActiveEmployee(String employeeId) {
         User user = users.findByEmployeeId(employeeId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Employee not found"));
+        return validateActiveEmployee(user);
+    }
+
+    private User findActiveEmployeeForUpdate(String employeeId) {
+        User user = users.findByEmployeeIdForUpdate(employeeId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Employee not found"));
+        return validateActiveEmployee(user);
+    }
+
+    private User validateActiveEmployee(User user) {
         if (user.getRole() != Role.ROLE_EMPLOYEE || user.getAccountStatus() != AccountStatus.ACTIVE) {
             throw new ApiException(HttpStatus.FORBIDDEN, "This account cannot access employee services");
         }
